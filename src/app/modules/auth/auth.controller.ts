@@ -1,0 +1,114 @@
+import { NextFunction, Request, Response } from "express";
+import { catchAsync } from "../../utils/catchAsync";
+import { sendResponse } from "../../utils/sendResponse";
+import httpStatus from "http-status-codes";
+import { authServices } from "./auth.service";
+import AppError from "../../errorHelpers/appError";
+import { setAuthCookie } from "../../utils/setCookie";
+import { createUserToken } from "../../utils/users.token";
+import { envVars } from "../../config/env";
+
+const credentialLogin = catchAsync(async (req: Request, res: Response, next: NextFunction) => {
+   const loginInfo = await authServices.credentialLogin(req.body);
+   // res.cookie("accessToken", loginInfo.accessToken, {
+   //    httpOnly: true,
+   //    secure: false,
+   // });
+   // res.cookie("refreshToken", loginInfo.refreshToken, {
+   //    httpOnly: true,
+   //    secure: false,
+   // });
+   setAuthCookie(res, loginInfo);
+   sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: "User logged Successfully",
+      data: loginInfo,
+   });
+});
+
+const getNewAccessToken = catchAsync(async (req: Request, res: Response, next: NextFunction) => {
+   const refreshToken = req.cookies.refreshToken;
+
+   if (!refreshToken) {
+      throw new AppError(httpStatus.BAD_REQUEST, "No Refresh Token received from Cookies");
+   }
+   const tokenInfo = await authServices.getNewAccessToken(refreshToken as string);
+   // res.cookie("accessToken", tokenInfo.accessToken, {
+   //    httpOnly: true,
+   //    secure: false,
+   // });
+   setAuthCookie(res, tokenInfo);
+   sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: "New Access Token Retrieved Successfully",
+      data: tokenInfo,
+   });
+});
+const logout = catchAsync(async (req: Request, res: Response, next: NextFunction) => {
+   res.clearCookie("accessToken", {
+      httpOnly: true,
+      secure: false,
+      sameSite: "lax",
+   });
+   res.clearCookie("refreshToken", {
+      httpOnly: true,
+      secure: false,
+      sameSite: "lax",
+   });
+   sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: "User logged Out Successfully",
+      data: null,
+   });
+});
+
+const resetPassword = catchAsync(async (req: Request, res: Response, next: NextFunction) => {
+   const decodedToken = req.user;
+   const oldPassword = req.body.oldPassword;
+   const newPassword = req.body.newPassword;
+   await authServices.restPassword(oldPassword, newPassword, decodedToken!);
+
+   sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: "Password Change Successfully",
+      data: null,
+   });
+});
+const googleCallbackController = catchAsync(async (req: Request, res: Response, next: NextFunction) => {
+   let redirectTo = req.query.state ? (req.query.state as string) : "";
+
+   if (redirectTo.startsWith("/")) {
+      redirectTo = redirectTo.slice(1);
+   }
+   const user = req.user;
+
+   console.log(user, "user");
+
+   if (!user) {
+      throw new AppError(httpStatus.NOT_FOUND, "user not found");
+   }
+
+   const tokenInfo = await createUserToken(user);
+   setAuthCookie(res, tokenInfo);
+
+   res.redirect(`${envVars.FRONTEND_URL}/${redirectTo}`);
+
+   // sendResponse(res, {
+   //    statusCode: httpStatus.OK,
+   //    success: true,
+   //    message: "Password Change Successfully",
+   //    data: null,
+   // });
+});
+
+export const AuthController = {
+   credentialLogin,
+   getNewAccessToken,
+   logout,
+   resetPassword,
+   googleCallbackController,
+};
