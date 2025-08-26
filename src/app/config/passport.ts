@@ -62,9 +62,48 @@
 import passport from "passport";
 import { Strategy as GoogleStrategy, Profile, VerifyCallback } from "passport-google-oauth20";
 import { Role } from "../modules/user/user.interface";
-
+import httpStatus from "http-status-codes";
 import { envVars } from "./env";
 import User from "../modules/user/user.model";
+import { Strategy as localStrategy } from "passport-local";
+import AppError from "../errorHelpers/appError";
+import bcryptjs from "bcryptjs";
+
+passport.use(
+   new localStrategy(
+      {
+         usernameField: "email",
+         passwordField: "password",
+      },
+      async (email: string, password: string, done) => {
+         try {
+            const isUserExist = await User.findOne({ email });
+
+            if (!isUserExist) {
+               return done(null, false, { message: "user does not exist" });
+            }
+            // if (!isUserExist) {
+            //    return done("user does not exist");
+            // }
+
+            const isGoogleAuthenticated = isUserExist.auth.some((providerObject) => providerObject.provider === "google");
+
+            if (isGoogleAuthenticated && !isUserExist.password) {
+               return done(null, false, { message: "You have authenticated through Google.so if you want to login with credentials, then at first login with google and set a password for your Gmail then you can login with email and password" });
+            }
+            const isPasswordMatch = await bcryptjs.compare(password as string, isUserExist.password as string);
+            if (!isPasswordMatch) {
+               return done(null, false, { message: "password does not match" });
+            }
+
+            return done(null, isUserExist);
+         } catch (error) {
+            console.log(error);
+            done(error);
+         }
+      }
+   )
+);
 
 passport.use(
    new GoogleStrategy(

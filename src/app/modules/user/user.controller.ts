@@ -18,7 +18,7 @@ const updateUser = catchAsync(async (req: Request, res: Response, next: NextFunc
    const userId = req.params.id;
    const VerifyToken = req.user;
    const payload = req.body;
-   const user = await UserService.updateUser(userId, payload, VerifyToken);
+   const user = await UserService.updateUser(userId, payload, VerifyToken!) ;
 
    sendResponse(res, {
       statusCode: httpStatus.CREATED,

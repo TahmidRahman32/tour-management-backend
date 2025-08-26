@@ -7,9 +7,34 @@ import AppError from "../../errorHelpers/appError";
 import { setAuthCookie } from "../../utils/setCookie";
 import { createUserToken } from "../../utils/users.token";
 import { envVars } from "../../config/env";
+import passport from "passport";
 
 const credentialLogin = catchAsync(async (req: Request, res: Response, next: NextFunction) => {
-   const loginInfo = await authServices.credentialLogin(req.body);
+   // const loginInfo = await authServices.credentialLogin(req.body);
+   passport.authenticate("local", async (err: any, user: any, info: any) => {
+      if (err) {
+         return next(new AppError(401, err));
+      }
+      if (!user) {
+         return next(new AppError(401, info.message));
+      }
+
+      const userToken = await createUserToken(user);
+
+      // delete user.toObject().password;
+      const { password: pass, ...rest } = user.toObject();
+      setAuthCookie(res, userToken);
+      sendResponse(res, {
+         statusCode: httpStatus.OK,
+         success: true,
+         message: "User logged Successfully",
+         data: {
+            accessToken: userToken.accessToken,
+            refreshToken: userToken.refreshToken,
+            rest,
+         },
+      });
+   })(req, res, next);
    // res.cookie("accessToken", loginInfo.accessToken, {
    //    httpOnly: true,
    //    secure: false,
@@ -18,13 +43,6 @@ const credentialLogin = catchAsync(async (req: Request, res: Response, next: Nex
    //    httpOnly: true,
    //    secure: false,
    // });
-   setAuthCookie(res, loginInfo);
-   sendResponse(res, {
-      statusCode: httpStatus.OK,
-      success: true,
-      message: "User logged Successfully",
-      data: loginInfo,
-   });
 });
 
 const getNewAccessToken = catchAsync(async (req: Request, res: Response, next: NextFunction) => {
